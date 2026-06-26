@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Chat · SOP Assistant{% endblock %}
+{% block nav_chat %}active{% endblock %}
+{% block page_title %}Ask the SOP Assistant{% endblock %}
+
+{% block topbar_right %}
+<button class="btn btn-ghost btn-sm" onclick="clearChat()">🗑 Clear chat</button>
+{% endblock %}
+
+{% block content %}
+<div class="chat-layout">
+  <div class="messages-pane" id="messagesPane">
+    <div class="messages-inner" id="messagesInner">
+      {% if not messages %}
+      <div class="welcome-card">
+        <div class="welcome-icon">🤖</div>
+        <h2>Hi! I'm your SOP Assistant</h2>
+        <p>Ask me anything about your uploaded Standard Operating Procedures. I'll find the relevant sections and answer you instantly.</p>
+        <div class="quick-tips">
+          <span class="tip">💡 Upload SOPs in the sidebar</span>
+          <span class="tip">🔍 I search all SOPs automatically</span>
+          <span class="tip">📄 Click references to view the actual PDF</span>
+        </div>
+      </div>
+      {% endif %}
+
+      {% for msg in messages %}
+      <div class="message {{ msg.role }}">
+        <div class="msg-avatar">{{ msg.role|first|upper }}</div>
+        <div class="msg-body">
+          <div class="msg-text">{{ msg.content }}</div>
+          {% if msg.role == 'assistant' %}
+            {% with refs=msg.get_chunk_references %}
+            {% if refs %}
+            <div class="msg-refs">
+              <div class="refs-label">📎 References</div>
+              {% for ref in refs %}
+              <a class="ref-chip" href="/sops/{{ ref.sop_id }}/view/?page={{ ref.page }}" target="_blank"
+                 title="Open {{ ref.sop_title }} — Page {{ ref.page }}">
+                📄 {{ ref.sop_title }} · p.{{ ref.page }}
+              </a>
+              {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+            <div class="msg-meta">
+              {% if msg.from_cache %}<span class="badge badge-cache">⚡ cached</span>{% endif %}
+              {% if msg.response_time_ms %}<span class="badge">{{ msg.response_time_ms }}ms</span>{% endif %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+
+      <div class="typing-indicator" id="typingIndicator" style="display:none;">
+        <div class="msg-avatar">A</div>
+        <div class="msg-body">
+          <div class="typing-dots"><span></span><span></span><span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="input-area">
+    <div class="input-wrapper">
+      <textarea id="queryInput" class="query-input"
+        placeholder="Ask about any procedure, policy, or guideline…"
+        rows="1" maxlength="2000"
+        onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+        <span>Send</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="22" y1="2" x2="11" y2="13"/>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+    <div class="input-hints">
+      <span>↵ Enter to send · Shift+Enter for newline</span>
+      <span id="charCount">0/2000</span>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="pdfModal" onclick="closePdfModal()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <span id="pdfModalTitle">SOP Document</span>
+      <button onclick="closePdfModal()">✕</button>
+    </div>
+    <iframe id="pdfFrame" class="pdf-frame" src=""></iframe>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+let isLoading = false;
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 180) + 'px';
+  document.getElementById('charCount').textContent = el.value.length + '/2000';
+}
+function scrollBottom() {
+  const p = document.getElementById('messagesPane');
+  p.scrollTo({ top: p.scrollHeight, behavior: 'smooth' });
+}
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');
+}
+function addMessage(role, content, refs, meta) {
+  refs = refs || []; meta = meta || {};
+  const inner = document.getElementById('messagesInner');
+  const welcome = inner.querySelector('.welcome-card');
+  if (welcome) welcome.remove();
+  const div = document.createElement('div');
+  div.className = 'message ' + role;
+  let refsHtml = '';
+  if (refs.length) {
+    const chips = refs.map(r =>
+      '<a class="ref-chip" href="/sops/'+r.sop_id+'/view/?page='+r.page+'" target="_blank" title="Open '+r.sop_title+' — Page '+r.page+'">📄 '+r.sop_title+' · p.'+r.page+'</a>'
+    ).join('');
+    refsHtml = '<div class="msg-refs"><div class="refs-label">📎 References</div>'+chips+'</div>';
+  }
+  let metaHtml = '';
+  if (role === 'assistant') {
+    const badges = [];
+    if (meta.from_cache) badges.push('<span class="badge badge-cache">⚡ cached</span>');
+    if (meta.response_time_ms) badges.push('<span class="badge">'+meta.response_time_ms+'ms</span>');
+    if (!meta.has_sop_context) badges.push('<span class="badge badge-warn">ℹ general knowledge</span>');
+    metaHtml = '<div class="msg-meta">'+badges.join('')+'</div>';
+  }
+  div.innerHTML = '<div class="msg-avatar">'+(role==='user'?'U':'A')+'</div><div class="msg-body"><div class="msg-text">'+escHtml(content)+'</div>'+refsHtml+metaHtml+'</div>';
+  inner.appendChild(div);
+  scrollBottom();
+}
+async function sendMessage() {
+  if (isLoading) return;
+  const input = document.getElementById('queryInput');
+  const query = input.value.trim();
+  if (!query) return;
+  isLoading = true;
+  input.value = '';
+  autoResize(input);
+  document.getElementById('sendBtn').disabled = true;
+  addMessage('user', query);
+  document.getElementById('typingIndicator').style.display = 'flex';
+  scrollBottom();
+  try {
+    const res = await fetch('/api/ask/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+      body: JSON.stringify({ query }),
+    });
+    const data = await res.json();
+    document.getElementById('typingIndicator').style.display = 'none';
+    if (data.error) {
+      addMessage('assistant', '⚠️ ' + data.error);
+    } else {
+      addMessage('assistant', data.answer, data.references, {
+        from_cache: data.from_cache,
+        response_time_ms: data.response_time_ms,
+        has_sop_context: data.has_sop_context,
+      });
+    }
+  } catch(err) {
+    document.getElementById('typingIndicator').style.display = 'none';
+    addMessage('assistant', '⚠️ Network error. Is the server running?');
+  }
+  isLoading = false;
+  document.getElementById('sendBtn').disabled = false;
+  input.focus();
+}
+async function clearChat() {
+  if (!confirm('Clear chat history?')) return;
+  await fetch('/api/clear/', { method: 'POST', headers: { 'X-CSRFToken': CSRF } });
+  location.reload();
+}
+function closePdfModal() {
+  document.getElementById('pdfModal').classList.remove('open');
+  document.getElementById('pdfFrame').src = '';
+}
+scrollBottom();
+document.getElementById('queryInput').focus();
+</script>
+{% endblock %}

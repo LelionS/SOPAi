@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}History — SOP Assistant{% endblock %}
+{% block body %}
+<body class="standalone-page">
+<div class="standalone">
+  <a href="/" class="back-link">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+    Back to chat
+  </a>
+  <h1 class="pg-title">Your History</h1>
+  <div class="hist-list">
+    {% for log in logs %}
+    <div class="hist-card">
+      <div class="hist-top">
+        <div class="hist-tags">
+          {% if log.used_sop %}<span class="htag htag-sop">📄 SOP</span>{% else %}<span class="htag htag-gen">ℹ️ No match</span>{% endif %}
+          {% if log.was_cached %}<span class="htag htag-cache">⚡ Cached</span>{% endif %}
+          <span class="htag htag-time">{{ log.response_time_ms }}ms</span>
+        </div>
+        <span class="hist-date">{{ log.created_at|date:"M d, Y · H:i" }}</span>
+      </div>
+      <div class="hist-q">{{ log.question }}</div>
+      <div class="hist-a">{{ log.answer|truncatechars:350 }}</div>
+      {% if log.sources %}
+      <div class="hist-srcs">
+        {% for src in log.sources %}<span class="hist-src">{{ src.doc_title }} · p.{{ src.page }}</span>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% empty %}
+    <div style="color:var(--text-3);text-align:center;padding:48px 0;">No history yet. <a href="/" style="color:var(--accent)">Start asking.</a></div>
+    {% endfor %}
+  </div>
+</div>
+</body>
+{% endblock %}

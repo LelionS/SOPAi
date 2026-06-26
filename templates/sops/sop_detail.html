@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}{{ doc.title }} — SOP Assistant{% endblock %}
+{% block body %}
+<body class="standalone-page">
+<div class="standalone">
+  <a href="/sops/" class="back-link">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+    All Documents
+  </a>
+  <div class="pg-header">
+    <h1 class="pg-title">{{ doc.title }}</h1>
+    <a href="{% url 'serve_sop_pdf' doc.id %}" target="_blank" class="open-btn">Open PDF</a>
+  </div>
+  <div class="detail-grid">
+    <div class="meta-card">
+      <div class="meta-row"><span class="mk">Status</span><span class="sbadge s-{{ doc.status }}">{{ doc.get_status_display }}</span></div>
+      <div class="meta-row"><span class="mk">Category</span><span>{{ doc.category|default:"—" }}</span></div>
+      <div class="meta-row"><span class="mk">Version</span><span>{{ doc.version|default:"—" }}</span></div>
+      <div class="meta-row"><span class="mk">Pages</span><span>{{ doc.page_count }}</span></div>
+      <div class="meta-row"><span class="mk">Chunks</span><span>{{ doc.chunk_count }}</span></div>
+      <div class="meta-row"><span class="mk">Uploaded</span><span>{{ doc.uploaded_at|date:"M d, Y" }}</span></div>
+      {% if doc.error_message %}
+      <div style="margin-top:10px;padding:10px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:6px;font-size:12px;color:#fca5a5;">{{ doc.error_message }}</div>
+      {% endif %}
+    </div>
+    <div class="chunks-wrap">
+      <div class="chunks-title">Indexed Chunks (first 20)</div>
+      {% for chunk in chunks %}
+      <div class="chunk-card">
+        <div class="chunk-head">
+          <span class="ch-idx">#{{ chunk.chunk_index }}</span>
+          <span class="ch-pg">Page {{ chunk.page_number }}</span>
+          {% if chunk.section_title %}<span class="ch-sec">{{ chunk.section_title }}</span>{% endif %}
+        </div>
+        <div class="chunk-text">{{ chunk.content|truncatechars:300 }}</div>
+      </div>
+      {% empty %}
+      <div style="color:var(--text-3);font-size:13px;">No chunks yet — still processing.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+</body>
+{% endblock %}

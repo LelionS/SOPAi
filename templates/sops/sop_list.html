@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Documents — SOP Assistant{% endblock %}
+{% block body %}
+<body class="standalone-page">
+<div class="standalone">
+  <a href="/" class="back-link">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+    Back to chat
+  </a>
+  <div class="pg-header">
+    <h1 class="pg-title">Documents</h1>
+  </div>
+  <div class="doc-grid">
+    {% for doc in docs %}
+    <div class="doc-card">
+      <div class="doc-card-top">
+        <div>
+          <div class="doc-card-title">{{ doc.title }}</div>
+          {% if doc.category %}<span class="doc-card-cat">{{ doc.category }}</span>{% endif %}
+        </div>
+        <span class="sbadge s-{{ doc.status }}">{{ doc.get_status_display }}</span>
+      </div>
+      <div class="doc-card-meta">{{ doc.page_count }} pages · {{ doc.chunk_count }} chunks · {{ doc.uploaded_at|date:"M d, Y" }}</div>
+      <div class="doc-card-actions">
+        <a href="{% url 'sop_detail' doc.id %}" class="dca">Details</a>
+        <a href="{% url 'serve_sop_pdf' doc.id %}" target="_blank" class="dca">Open PDF</a>
+        <button class="dca dca-del" onclick="delDoc({{ doc.id }},'{{ doc.title|escapejs }}')">Delete</button>
+      </div>
+    </div>
+    {% empty %}
+    <div style="color:var(--text-3);padding:40px 0;text-align:center;grid-column:1/-1">No documents yet. <a href="/" style="color:var(--accent)">Go upload one.</a></div>
+    {% endfor %}
+  </div>
+</div>
+<script>
+async function delDoc(id, title) {
+  if (!confirm(`Delete "${title}"?`)) return;
+  const csrfToken = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('csrftoken='))?.split('=')[1]||'';
+  const r = await fetch(`/api/delete/${id}/`, {method:'DELETE',headers:{'X-CSRFToken':csrfToken}});
+  if (r.ok) location.reload();
+}
+</script>
+</body>
+{% endblock %}

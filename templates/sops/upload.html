@@ -1,0 +1,147 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Upload SOP · SOP Assistant{% endblock %}
+{% block nav_upload %}active{% endblock %}
+{% block page_title %}Upload SOP{% endblock %}
+
+{% block content %}
+<div class="upload-page">
+  <div class="upload-card">
+    <div class="upload-zone" id="dropZone">
+      <div class="upload-icon">📤</div>
+      <h3>Drop PDF here or click to browse</h3>
+      <p>Maximum 50MB · PDF only</p>
+      <input type="file" id="pdfInput" accept=".pdf" style="display:none" onchange="fileSelected(this)">
+      <button class="btn btn-primary" onclick="document.getElementById('pdfInput').click()">Choose File</button>
+    </div>
+    <div class="file-preview" id="filePreview" style="display:none">
+      <span class="file-name" id="fileName"></span>
+      <span class="file-size" id="fileSize"></span>
+    </div>
+  </div>
+
+  <div class="upload-form-card">
+    <h3>SOP Details</h3>
+    <div class="form-group">
+      <label>Title <span class="req">*</span></label>
+      <input type="text" id="sopTitle" class="form-input" placeholder="e.g. Customer Onboarding Procedure" maxlength="255">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Department</label>
+        <input type="text" id="sopDept" class="form-input" placeholder="e.g. HR, Operations">
+      </div>
+      <div class="form-group">
+        <label>Version</label>
+        <input type="text" id="sopVersion" class="form-input" placeholder="e.g. 2.1">
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Description</label>
+      <textarea id="sopDesc" class="form-input" rows="2" placeholder="Brief summary…"></textarea>
+    </div>
+    <div class="form-group">
+      <label>Tags <span class="hint">(comma-separated)</span></label>
+      <input type="text" id="sopTags" class="form-input" placeholder="safety, quality, ISO">
+    </div>
+    <button class="btn btn-primary btn-lg" id="uploadBtn" onclick="uploadSOP()">
+      ⬆️ Upload &amp; Process SOP
+    </button>
+  </div>
+
+  <div class="upload-progress" id="uploadProgress" style="display:none">
+    <div class="progress-bar-wrap">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+    <div class="progress-status" id="progressStatus">Uploading…</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+let selectedFile = null;
+
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) setFile(file);
+});
+
+function fileSelected(input) {
+  if (input.files[0]) setFile(input.files[0]);
+}
+function setFile(file) {
+  if (!file.name.endsWith('.pdf')) { alert('Only PDF files accepted'); return; }
+  selectedFile = file;
+  document.getElementById('fileName').textContent = file.name;
+  document.getElementById('fileSize').textContent = (file.size/1024/1024).toFixed(2) + ' MB';
+  document.getElementById('filePreview').style.display = 'flex';
+  if (!document.getElementById('sopTitle').value) {
+    document.getElementById('sopTitle').value = file.name.replace('.pdf','').replace(/_/g,' ');
+  }
+}
+
+async function uploadSOP() {
+  if (!selectedFile) { alert('Please select a PDF file'); return; }
+  const title = document.getElementById('sopTitle').value.trim();
+  if (!title) { alert('Title is required'); return; }
+
+  const fd = new FormData();
+  fd.append('pdf_file', selectedFile);
+  fd.append('title', title);
+  fd.append('description', document.getElementById('sopDesc').value);
+  fd.append('department', document.getElementById('sopDept').value);
+  fd.append('version', document.getElementById('sopVersion').value);
+  fd.append('tags', document.getElementById('sopTags').value);
+
+  document.getElementById('uploadBtn').disabled = true;
+  document.getElementById('uploadProgress').style.display = 'block';
+  document.getElementById('progressStatus').textContent = 'Uploading…';
+  setProgress(20);
+
+  try {
+    const res = await fetch('/sops/upload/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF },
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+    setProgress(50);
+    document.getElementById('progressStatus').textContent = 'Processing PDF… (this may take a moment)';
+
+    // Poll for completion
+    let sopId = data.id;
+    const poll = setInterval(async () => {
+      const sr = await fetch('/sops/' + sopId + '/status/');
+      const sd = await sr.json();
+      if (sd.status === 'ready') {
+        clearInterval(poll);
+        setProgress(100);
+        document.getElementById('progressStatus').textContent = '✅ Ready! ' + sd.chunk_count + ' chunks indexed.';
+        setTimeout(() => { window.location.href = '/sops/'; }, 1500);
+      } else if (sd.status === 'error') {
+        clearInterval(poll);
+        document.getElementById('progressStatus').textContent = '❌ Error: ' + sd.error_message;
+        document.getElementById('uploadBtn').disabled = false;
+      } else {
+        setProgress(Math.min(90, parseInt(document.getElementById('progressBar').style.width) + 5));
+      }
+    }, 2000);
+  } catch(err) {
+    document.getElementById('progressStatus').textContent = '❌ ' + err.message;
+    document.getElementById('uploadBtn').disabled = false;
+  }
+}
+
+function setProgress(pct) {
+  document.getElementById('progressBar').style.width = pct + '%';
+}
+</script>
+{% endblock %}

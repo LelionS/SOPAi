@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}SOPs · SOP Assistant{% endblock %}
+{% block nav_sops %}active{% endblock %}
+{% block page_title %}Standard Operating Procedures{% endblock %}
+{% block topbar_right %}
+<a href="{% url 'sops:upload' %}" class="btn btn-primary btn-sm">+ Upload SOP</a>
+{% endblock %}
+
+{% block content %}
+<div class="sops-grid" id="sopsGrid">
+{% if sops %}
+{% for sop in sops %}
+<div class="sop-card" data-id="{{ sop.id }}" data-status="{{ sop.status }}">
+  <div class="sop-card-header">
+    <div class="sop-icon">📄</div>
+    <div class="sop-status-badge status-{{ sop.status }}">{{ sop.status }}</div>
+  </div>
+  <h3 class="sop-title">{{ sop.title }}</h3>
+  {% if sop.department %}<div class="sop-dept">🏢 {{ sop.department }}</div>{% endif %}
+  {% if sop.description %}<p class="sop-desc">{{ sop.description|truncatechars:100 }}</p>{% endif %}
+  <div class="sop-meta">
+    {% if sop.version %}<span>v{{ sop.version }}</span>{% endif %}
+    {% if sop.page_count %}<span>{{ sop.page_count }} pages</span>{% endif %}
+    {% if sop.chunk_count %}<span>{{ sop.chunk_count }} chunks</span>{% endif %}
+  </div>
+  {% if sop.get_tags_list %}
+  <div class="sop-tags">
+    {% for tag in sop.get_tags_list %}<span class="tag">{{ tag }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  <div class="sop-actions">
+    {% if sop.status == 'ready' %}
+    <a href="/sops/{{ sop.id }}/view/" target="_blank" class="btn btn-outline btn-sm">📖 View PDF</a>
+    {% endif %}
+    <button class="btn btn-danger btn-sm" onclick="deleteSOP({{ sop.id }}, '{{ sop.title|escapejs }}')">🗑 Delete</button>
+  </div>
+  {% if sop.status == 'error' and sop.error_message %}
+  <div class="error-msg">⚠️ {{ sop.error_message }}</div>
+  {% endif %}
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state">
+  <div class="empty-icon">📭</div>
+  <h3>No SOPs uploaded yet</h3>
+  <p>Upload your first SOP PDF to get started.</p>
+  <a href="{% url 'sops:upload' %}" class="btn btn-primary">Upload SOP</a>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+
+async function deleteSOP(id, title) {
+  if (!confirm('Delete "' + title + '"? This cannot be undone.')) return;
+  const res = await fetch('/sops/' + id + '/delete/', {
+    method: 'POST', headers: { 'X-CSRFToken': CSRF }
+  });
+  if (res.ok) {
+    const card = document.querySelector('.sop-card[data-id="' + id + '"]');
+    if (card) card.remove();
+  }
+}
+
+// Poll processing SOPs
+function pollProcessing() {
+  const pending = document.querySelectorAll('.sop-card[data-status="pending"], .sop-card[data-status="processing"]');
+  pending.forEach(async card => {
+    const id = card.dataset.id;
+    const res = await fetch('/sops/' + id + '/status/');
+    const data = await res.json();
+    if (data.status !== card.dataset.status) {
+      location.reload();
+    }
+  });
+}
+if (document.querySelectorAll('[data-status="pending"],[data-status="processing"]').length) {
+  setInterval(pollProcessing, 3000);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,654 @@
+{% extends 'base.html' %}
+{% block title %}SOP Assistant{% endblock %}
+
+{% block body %}
+<body>
+<div class="app-shell">
+
+  <!-- ══ SIDEBAR ══════════════════════════════════════════════ -->
+  <aside class="sidebar" id="sidebar">
+
+    <div class="sb-top">
+      <button class="new-chat-btn" onclick="newChat()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        New chat
+      </button>
+      <button class="icon-btn" onclick="toggleSidebar()" title="Close sidebar">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+      </button>
+    </div>
+
+    <div class="sb-search">
+      <input type="text" placeholder="Search chats..." oninput="filterHistory(this.value)" id="histSearch">
+    </div>
+
+    <div class="sb-history" id="historyPanel">
+      <div id="historyItems"><div class="sb-empty">No chats yet</div></div>
+    </div>
+
+    <div class="sb-bottom">
+      <div class="sb-sec-label">Documents</div>
+      <div class="sb-doc-list" id="sbDocs"><div class="sb-empty">No documents</div></div>
+      <div class="sb-divider"></div>
+      <button class="sb-action" onclick="openPanel('upload')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Upload SOP
+      </button>
+      <button class="sb-action" onclick="openPanel('docs')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Manage SOPs
+      </button>
+      <div class="sb-divider"></div>
+      <div class="sb-model" id="ollamaStatus">
+        <span class="dot dot-checking" id="ollamaDot"></span>
+        <span id="ollamaLabel">Checking Ollama…</span>
+      </div>
+      <div class="sb-divider"></div>
+      <div class="sb-user-row">
+        <div class="sb-avatar">{{ request.user.username|first|upper }}</div>
+        <span class="sb-username">{{ request.user.username }}</span>
+        <a href="/logout/" class="sb-logout" title="Sign out">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ══ MAIN ══════════════════════════════════════════════════ -->
+  <div class="main-area">
+
+    <div class="topbar">
+      <button class="icon-btn" onclick="toggleSidebar()">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+      </button>
+      <span class="topbar-title">SOP Assistant</span>
+      <button class="icon-btn" onclick="newChat()" title="New chat">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+
+    <div class="chat-viewport" id="chatViewport">
+
+      <!-- Welcome -->
+      <div class="welcome" id="welcome">
+        <div class="welcome-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+        </div>
+        <h1>How can I help?</h1>
+        <p>Ask anything about your uploaded SOPs. Answers come directly from your documents — nothing made up.</p>
+        <div class="chips" id="chips">
+          <button class="chip" onclick="useChip(this)">What procedures are covered?</button>
+          <button class="chip" onclick="useChip(this)">Summarize the key safety steps</button>
+          <button class="chip" onclick="useChip(this)">What are the emergency protocols?</button>
+          <button class="chip" onclick="useChip(this)">Who is responsible for compliance?</button>
+        </div>
+      </div>
+
+      <div class="messages" id="messages"></div>
+    </div>
+
+    <!-- Input -->
+    <div class="input-area">
+      <div class="input-wrap" id="inputWrap">
+        <textarea id="qInput" class="chat-input" placeholder="Message SOP Assistant…" rows="1"
+          maxlength="2000"
+          onkeydown="handleKey(event)"
+          oninput="resize(this);updateSend()"></textarea>
+        <button class="send-btn" id="sendBtn" onclick="submit()" disabled>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+      <div class="input-footer">Answers sourced from SOPs only · <span id="charCount">0</span>/2000</div>
+    </div>
+  </div>
+
+  <!-- ══ PANELS ════════════════════════════════════════════════ -->
+  <div class="rp-overlay" id="rpOverlay" onclick="closePanel()"></div>
+
+  <!-- Upload panel -->
+  <div class="right-panel" id="panel-upload">
+    <div class="rp-head">
+      <span class="rp-title">Upload SOP</span>
+      <button class="icon-btn" onclick="closePanel()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="rp-body">
+      <div id="dropZone" class="drop-zone"
+        ondrop="handleDrop(event)" ondragover="event.preventDefault()"
+        ondragenter="this.classList.add('over')" ondragleave="this.classList.remove('over')">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <p>Drop PDF here or</p>
+        <label class="browse-btn" for="fileInput">Browse file</label>
+        <input type="file" id="fileInput" accept=".pdf" style="display:none" onchange="fileSelected(event)">
+        <span class="drop-hint">PDF only · Max 50MB</span>
+      </div>
+
+      <div id="upForm" class="up-form hidden">
+        <div class="file-pill">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+          <span class="file-pill-name" id="upName">-</span>
+          <span class="file-pill-size" id="upSize"></span>
+          <button class="icon-btn" onclick="clearUp()" style="width:22px;height:22px"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+        <label class="up-label">Title</label>
+        <input id="upTitle" class="up-input" type="text" placeholder="Document title">
+        <label class="up-label">Category</label>
+        <input id="upCat" class="up-input" type="text" placeholder="e.g. Safety, HR, IT">
+        <label class="up-label">Version</label>
+        <input id="upVer" class="up-input" type="text" placeholder="e.g. 2.0">
+        <button class="up-btn" onclick="doUpload()">Upload & Index</button>
+      </div>
+
+      <div id="upProg" class="up-prog hidden">
+        <div class="up-prog-label" id="upProgLabel">Uploading…</div>
+        <div class="up-prog-track"><div class="up-prog-fill" id="upProgFill"></div></div>
+        <div class="up-prog-status" id="upProgStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Docs panel -->
+  <div class="right-panel" id="panel-docs">
+    <div class="rp-head">
+      <span class="rp-title">SOP Documents</span>
+      <button class="icon-btn" onclick="closePanel()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+    <div class="rp-body" id="docsBody"><div class="rp-empty">Loading…</div></div>
+  </div>
+
+  <!-- PDF modal -->
+  <div class="pdf-overlay hidden" id="pdfModal" onclick="closePdf()">
+    <div class="pdf-box" onclick="event.stopPropagation()">
+      <div class="pdf-head">
+        <span class="pdf-head-title" id="pdfTitle"></span>
+        <a id="pdfDl" href="#" download class="pdf-dl-btn">Download</a>
+        <button class="icon-btn" onclick="closePdf()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+      <iframe id="pdfFrame" class="pdf-frame"></iframe>
+    </div>
+  </div>
+
+</div>
+</body>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── helpers ──────────────────────────────────────────────────────
+const $  = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const escA = s => String(s).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const fmt = b => b<1024?b+'B':b<1048576?(b/1024).toFixed(1)+'KB':(b/1048576).toFixed(1)+'MB';
+const getCsrf = () => document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('csrftoken='))?.split('=')[1]||'';
+
+// ── state ────────────────────────────────────────────────────────
+let busy = false, selFile = null, allHist = [], activeHistId = null;
+
+// ── init ─────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  loadHistory();
+  loadSbDocs();
+  pollOllama();
+  setInterval(pollOllama, 30000);
+});
+
+// ── sidebar ──────────────────────────────────────────────────────
+function toggleSidebar() {
+  $('sidebar').classList.toggle('collapsed');
+}
+
+// ── new chat ─────────────────────────────────────────────────────
+function newChat() {
+  $('messages').innerHTML = '';
+  $('welcome').classList.remove('hidden');
+  $('qInput').value = '';
+  updateSend();
+  resize($('qInput'));
+  activeHistId = null;
+  document.querySelectorAll('.sb-hist-item').forEach(el => el.classList.remove('active'));
+  closePanel();
+}
+
+// ── chips ────────────────────────────────────────────────────────
+function useChip(btn) {
+  $('qInput').value = btn.textContent;
+  resize($('qInput'));
+  updateSend();
+  $('qInput').focus();
+}
+
+// ── input ────────────────────────────────────────────────────────
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+}
+function resize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+}
+function updateSend() {
+  $('sendBtn').disabled = !$('qInput').value.trim() || busy;
+  $('charCount').textContent = $('qInput').value.length;
+}
+
+// ── submit (streaming) ───────────────────────────────────────────
+async function submit() {
+  const q = $('qInput').value.trim();
+  if (!q || busy) return;
+  busy = true;
+  $('sendBtn').disabled = true;
+  $('welcome').classList.add('hidden');
+
+  addUserMsg(q);
+  $('qInput').value = '';
+  resize($('qInput'));
+  updateSend();
+  scrollBot();
+
+  // Create assistant message shell immediately (thinking state)
+  const msgEl   = createAsstShell();
+  const textEl  = msgEl.querySelector('.msg-text');
+  const srcsEl  = msgEl.querySelector('.srcs-wrap');
+  const metaEl  = msgEl.querySelector('.msg-meta');
+  const thinkEl = msgEl.querySelector('.thinking');
+  $('messages').appendChild(msgEl);
+  scrollBot();
+
+  let rawText = '';
+
+  try {
+    const resp = await fetch('/api/ask/stream/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+      body: JSON.stringify({ question: q }),
+    });
+
+    const reader  = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let   buf     = '';
+    let   meta    = null;
+    let   started = false;   // has first token arrived?
+    let   elapsed = 0;
+    let   wasCached = false;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop();   // keep incomplete line
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(6)); } catch { continue; }
+
+        if (ev.type === 'cached') {
+          // Full cached answer — render instantly
+          wasCached = true;
+          thinkEl.remove();
+          textEl.innerHTML = fmtAnswer(ev.answer);
+          renderSources(srcsEl, ev.sources);
+          renderMeta(metaEl, ev.used_sop, true, ev.response_time_ms);
+          rawText = ev.answer;
+          elapsed = ev.response_time_ms;
+          break;
+        }
+
+        if (ev.type === 'meta') {
+          meta = ev;
+          // Show sources early, before answer completes
+          renderSources(srcsEl, ev.sources);
+        }
+
+        if (ev.type === 'token') {
+          if (!started) {
+            thinkEl.remove();   // hide dots on first token
+            textEl.classList.add('streaming');
+            started = true;
+          }
+          rawText += ev.text;
+          // Render incrementally — stream raw text, format on done
+          textEl.textContent = rawText;
+          scrollBot();
+        }
+
+        if (ev.type === 'done') {
+          elapsed = ev.response_time_ms;
+          // Final format pass (bold, code, etc.)
+          textEl.classList.remove('streaming');
+          textEl.innerHTML = fmtAnswer(rawText);
+          renderMeta(metaEl, meta ? meta.used_sop : false, false, elapsed);
+          scrollBot();
+        }
+      }
+    }
+
+    addToHistory(q);
+  } catch(e) {
+    thinkEl.remove();
+    textEl.innerHTML = '<div class="err-bubble">⚠️ Network error — please check your connection.</div>';
+  } finally {
+    busy = false;
+    updateSend();
+  }
+}
+
+// ── message builders ──────────────────────────────────────────────
+const AVATAR_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+
+function addUserMsg(content) {
+  const el = document.createElement('div');
+  el.className = 'msg msg-user';
+  el.innerHTML = `<div class="bubble">${esc(content)}</div>`;
+  $('messages').appendChild(el);
+}
+
+function createAsstShell() {
+  const el = document.createElement('div');
+  el.className = 'msg msg-asst';
+  el.innerHTML = `
+    <div class="msg-avatar">${AVATAR_SVG}</div>
+    <div class="msg-body">
+      <div class="thinking"><span></span><span></span><span></span></div>
+      <div class="msg-text"></div>
+      <div class="srcs-wrap"></div>
+      <div class="msg-meta"></div>
+    </div>`;
+  return el;
+}
+
+function addAnswer(data) {
+  // Used when loading history items (non-streaming)
+  const el = document.createElement('div');
+  el.className = 'msg msg-asst';
+  const srcsWrap = document.createElement('div');
+  renderSources(srcsWrap, data.sources);
+  const metaWrap = document.createElement('div');
+  renderMeta(metaWrap, data.used_sop, data.was_cached, data.response_time_ms);
+  el.innerHTML = `<div class="msg-avatar">${AVATAR_SVG}</div><div class="msg-body"><div class="msg-text">${fmtAnswer(data.answer)}</div></div>`;
+  el.querySelector('.msg-body').appendChild(srcsWrap);
+  el.querySelector('.msg-body').appendChild(metaWrap);
+  $('messages').appendChild(el);
+}
+
+function renderSources(container, sources) {
+  if (!sources || !sources.length) { container.innerHTML = ''; return; }
+  const cards = sources.map((s, i) => `
+    <button class="src-card" onclick="openPdf('${escA(s.file_url)}','${escA(s.doc_title)}',${s.page})">
+      <div class="src-num">${i+1}</div>
+      <div class="src-body">
+        <div class="src-title">${esc(s.doc_title)}</div>
+        <div class="src-loc">Page ${s.page}${s.section?' · '+esc(s.section):''} · ${Math.round(s.score*100)}% match</div>
+        <div class="src-snip">${esc(s.snippet)}</div>
+      </div>
+      <span class="src-arr">↗</span>
+    </button>`).join('');
+  container.innerHTML = `<div class="srcs"><div class="srcs-label">References</div><div class="srcs-list">${cards}</div></div>`;
+}
+
+function renderMeta(container, usedSop, cached, ms) {
+  const sopTag   = usedSop ? '<span class="mtag mtag-sop">📄 From SOP</span>' : '<span class="mtag mtag-gen">ℹ️ No SOP match</span>';
+  const cacheTag = cached  ? '<span class="mtag mtag-cache">⚡ Cached</span>'  : '';
+  const timeTag  = ms      ? `<span class="mtag mtag-time">${ms}ms</span>`     : '';
+  container.className = 'msg-meta';
+  container.innerHTML = sopTag + cacheTag + timeTag;
+}
+
+function fmtAnswer(t) {
+  return esc(t)
+    .replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g,'<em>$1</em>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\[Source (\d+)\]/g,'<span class="cite">[Source $1]</span>')
+    .replace(/\n\n+/g,'</p><p>')
+    .replace(/\n/g,'<br>')
+    .replace(/^/,'<p>').replace(/$/,'</p>');
+}
+
+function removeEl(id) { const e = $(id); if(e) e.remove(); }
+function scrollBot()  { const v = $('chatViewport'); v.scrollTop = v.scrollHeight; }
+
+// ── history (sidebar) ────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const r = await fetch('/api/history/');
+    const d = await r.json();
+    allHist = d.history || [];
+    renderHistory(allHist);
+  } catch(e) {}
+}
+
+function renderHistory(items) {
+  const wrap = $('historyItems');
+  if (!items.length) { wrap.innerHTML = '<div class="sb-empty">No chats yet</div>'; return; }
+
+  const today = new Date(); today.setHours(0,0,0,0);
+  const yest  = new Date(today); yest.setDate(yest.getDate()-1);
+  const week  = new Date(today); week.setDate(week.getDate()-7);
+
+  const groups = {};
+  items.forEach(h => {
+    const d = new Date(h.created_at);
+    const label = d>=today ? 'Today' : d>=yest ? 'Yesterday' : d>=week ? 'Previous 7 Days'
+      : d.toLocaleDateString('en-US',{month:'long',year:'numeric'});
+    (groups[label] = groups[label]||[]).push(h);
+  });
+
+  wrap.innerHTML = Object.entries(groups).map(([label, hs]) => `
+    <div class="sb-group-label">${label}</div>
+    ${hs.map(h => {
+      const q = h.question.length>52 ? h.question.slice(0,52)+'…' : h.question;
+      const active = h.id === activeHistId ? ' active' : '';
+      return `<button class="sb-hist-item${active}" onclick="loadHistItem(${h.id})" title="${escA(h.question)}">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>${esc(q)}</span>
+        <button class="sb-hist-del" onclick="delHistItem(event,${h.id})" title="Delete">✕</button>
+      </button>`;
+    }).join('')}`).join('');
+}
+
+function filterHistory(q) {
+  const filtered = q.trim()
+    ? allHist.filter(h => h.question.toLowerCase().includes(q.toLowerCase()))
+    : allHist;
+  renderHistory(filtered);
+}
+
+function loadHistItem(id) {
+  const item = allHist.find(h => h.id === id);
+  if (!item) return;
+  activeHistId = id;
+  $('messages').innerHTML = '';
+  $('welcome').classList.add('hidden');
+  addMsg('user', item.question);
+  addAnswer({ answer: item.answer, sources: item.sources||[], used_sop: item.used_sop, was_cached: item.was_cached, response_time_ms: item.response_time_ms });
+  renderHistory(allHist);
+  scrollBot();
+}
+
+async function delHistItem(e, id) {
+  e.stopPropagation();
+  await fetch(`/api/history/${id}/del/`, { method:'DELETE', headers:{'X-CSRFToken':getCsrf()} });
+  allHist = allHist.filter(h => h.id !== id);
+  if (activeHistId === id) newChat();
+  renderHistory(allHist);
+}
+
+function addToHistory(question) {
+  const item = { id: Date.now(), question, answer:'', sources:[], used_sop:true, was_cached:false, response_time_ms:0, created_at: new Date().toISOString() };
+  allHist.unshift(item);
+  activeHistId = item.id;
+  renderHistory(allHist);
+  // refresh real IDs after a moment
+  setTimeout(loadHistory, 2000);
+}
+
+// ── sidebar docs ─────────────────────────────────────────────────
+async function loadSbDocs() {
+  try {
+    const r = await fetch('/api/docs/');
+    const d = await r.json();
+    const docs = d.docs || [];
+    $('sbDocs').innerHTML = docs.length
+      ? docs.map(doc => `
+          <div class="sb-doc-item">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span class="sb-doc-name">${esc(doc.title)}</span>
+            <span class="sb-doc-dot" style="background:${doc.status==='ready'?'var(--accent)':doc.status==='error'?'var(--red)':'var(--amber)'}"></span>
+          </div>`).join('')
+      : '<div class="sb-empty">No documents</div>';
+  } catch(e) {}
+}
+
+// ── panels ───────────────────────────────────────────────────────
+function openPanel(name) {
+  document.querySelectorAll('.right-panel').forEach(p => p.classList.remove('open'));
+  $('rpOverlay').classList.add('open');
+  $('panel-'+name).classList.add('open');
+  if (name === 'docs') loadDocsPanel();
+}
+function closePanel() {
+  document.querySelectorAll('.right-panel').forEach(p => p.classList.remove('open'));
+  $('rpOverlay').classList.remove('open');
+}
+
+async function loadDocsPanel() {
+  $('docsBody').innerHTML = '<div class="rp-empty">Loading…</div>';
+  try {
+    const r = await fetch('/api/docs/');
+    const d = await r.json();
+    const docs = d.docs || [];
+    if (!docs.length) {
+      $('docsBody').innerHTML = '<div class="rp-empty">No SOPs uploaded yet.<br><br><button class="up-btn" onclick="openPanel(\'upload\')">Upload SOP</button></div>';
+      return;
+    }
+    $('docsBody').innerHTML = docs.map(doc => `
+      <div class="dp-card">
+        <div class="dp-top">
+          <div>
+            <div class="dp-title">${esc(doc.title)}</div>
+            ${doc.category?`<span class="dp-cat">${esc(doc.category)}</span>`:''}
+          </div>
+          <span class="dp-status s-${doc.status}">${doc.status}</span>
+        </div>
+        <div class="dp-meta">${doc.page_count} pages · ${doc.chunk_count} chunks · ${new Date(doc.uploaded_at).toLocaleDateString()}</div>
+        <div class="dp-actions">
+          <a href="/sops/${doc.id}/pdf/" target="_blank" class="dp-btn">Open PDF</a>
+          <button class="dp-btn dp-btn-del" onclick="delDoc(${doc.id},'${escA(doc.title)}',this)">Delete</button>
+        </div>
+      </div>`).join('');
+  } catch(e) {
+    $('docsBody').innerHTML = '<div class="rp-empty">Failed to load.</div>';
+  }
+}
+
+async function delDoc(id, title, btn) {
+  if (!confirm(`Delete "${title}"?`)) return;
+  const r = await fetch(`/api/delete/${id}/`, { method:'DELETE', headers:{'X-CSRFToken':getCsrf()} });
+  if (r.ok) { loadDocsPanel(); loadSbDocs(); }
+}
+
+// ── upload ───────────────────────────────────────────────────────
+function handleDrop(e) {
+  e.preventDefault();
+  $('dropZone').classList.remove('over');
+  const f = e.dataTransfer.files[0];
+  if (f) setFile(f);
+}
+function fileSelected(e) { const f = e.target.files[0]; if(f) setFile(f); }
+
+function setFile(f) {
+  if (!f.name.toLowerCase().endsWith('.pdf')) { alert('Only PDF files accepted.'); return; }
+  selFile = f;
+  $('upName').textContent = f.name;
+  $('upSize').textContent = fmt(f.size);
+  $('upTitle').value = f.name.replace(/\.pdf$/i,'').replace(/[_-]/g,' ');
+  $('dropZone').classList.add('hidden');
+  $('upForm').classList.remove('hidden');
+  $('upProg').classList.add('hidden');
+}
+
+function clearUp() {
+  selFile = null;
+  $('fileInput').value = '';
+  $('upForm').classList.add('hidden');
+  $('upProg').classList.add('hidden');
+  $('dropZone').classList.remove('hidden');
+}
+
+async function doUpload() {
+  if (!selFile) return;
+  const fd = new FormData();
+  fd.append('file', selFile);
+  fd.append('title',    $('upTitle').value || selFile.name);
+  fd.append('category', $('upCat').value);
+  fd.append('version',  $('upVer').value);
+  $('upForm').classList.add('hidden');
+  $('upProg').classList.remove('hidden');
+  setProgress('Uploading…', 10, 'Sending file to server…');
+  try {
+    const r = await fetch('/api/upload/', { method:'POST', headers:{'X-CSRFToken':getCsrf()}, body: fd });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Upload failed');
+    setProgress('Processing…', 30, 'Extracting PDF text…');
+    pollDoc(d.id);
+  } catch(e) {
+    setProgress('Error', 0, e.message);
+    setTimeout(clearUp, 3000);
+  }
+}
+
+async function pollDoc(id) {
+  const stages = [[40,'Chunking text…'],[60,'Generating embeddings…'],[80,'Indexing chunks…'],[90,'Almost done…']];
+  let si = 0;
+  const tick = async () => {
+    const r = await fetch(`/api/status/${id}/`);
+    const d = await r.json();
+    if (si < stages.length) { setProgress('Indexing…', stages[si][0], stages[si][1]); si++; }
+    if (d.status === 'ready') {
+      setProgress('Done!', 100, `${d.chunk_count} chunks indexed from ${d.page_count} pages`);
+      loadSbDocs();
+      setTimeout(clearUp, 2500);
+    } else if (d.status === 'error') {
+      setProgress('Error', 0, d.error_message || 'Processing failed');
+      setTimeout(clearUp, 3000);
+    } else setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 1500);
+}
+
+function setProgress(label, pct, status) {
+  $('upProgLabel').textContent  = label;
+  $('upProgFill').style.width   = pct + '%';
+  $('upProgStatus').textContent = status;
+}
+
+// ── PDF modal ────────────────────────────────────────────────────
+function openPdf(url, title, page) {
+  $('pdfTitle').textContent = title;
+  $('pdfFrame').src = url + (page ? '#page='+page : '');
+  $('pdfDl').href   = url;
+  $('pdfModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function closePdf() {
+  $('pdfModal').classList.add('hidden');
+  $('pdfFrame').src = '';
+  document.body.style.overflow = '';
+}
+
+// ── Ollama ───────────────────────────────────────────────────────
+async function pollOllama() {
+  try {
+    const r = await fetch('/api/ollama/');
+    const d = await r.json();
+    $('ollamaDot').className = 'dot ' + (d.online ? 'dot-online' : 'dot-offline');
+    $('ollamaLabel').textContent = d.online ? (d.models[0]||'Ollama online') : 'Ollama offline';
+  } catch(e) {}
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closePdf(); closePanel(); }
+});
+</script>
+{% endblock %}
